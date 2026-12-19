@@ -152,4 +152,4 @@ def capture_scene(event: TurnEvent) -> None:
 
 
 if __name__ == "__main__":
-    run_from_command_line(api, race=Race.TERRAN, name="Order-to-Multi-Agent Demo")
+    run_from_command_line(api, race=Race.TERRAN, name="Order-to-Multi-Agent Demo", steps_per_turn=16)
