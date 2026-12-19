@@ -53,6 +53,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg libosmesa6 libosmesa6-dev
+          ldconfig -p | grep -i osmesa
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
@@ -80,5 +81,6 @@ jobs:
             artifacts/result.json
             artifacts/scene.json
             artifacts/telemetry.jsonl
+            artifacts/render-frames/*.png
           if-no-files-found: warn
           retention-days: 30
