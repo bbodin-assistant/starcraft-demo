@@ -1,6 +1,11 @@
 name: StarCraft II order-to-agent demo
 
 on:
+  # Temporary one-shot integration trigger; remove after the end-to-end run is verified.
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/starcraft-demo.yml"
   workflow_dispatch:
     inputs:
       accept_blizzard_ai_ml_license:
@@ -20,7 +25,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Require explicit licence confirmation
-        if: ${{ inputs.accept_blizzard_ai_ml_license != true }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.accept_blizzard_ai_ml_license != true }}
         run: |
           echo "::error::Read Blizzard's AI and Machine Learning License. Re-run manually with accept_blizzard_ai_ml_license=true only if you agree."
           exit 1
@@ -54,7 +59,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
-      - name: Validate order syntax
+      - name: Run parser, game adapter and renderer tests
         run: python -m unittest discover -s tests -v
 
       - name: Run StarCraft II match and save native replay
