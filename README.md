@@ -55,7 +55,7 @@ The artifact contains:
 
 | File | Meaning |
 |---|---|
-| `order-demo.mp4` | Animated top-down tactical view built from actual StarCraft II unit telemetry, with order labels, zone targets, unit paths and movement consequences |
+| `starcraft-rendering.mp4` | Screen recording of the actual StarCraft II client display during the live match, captured from the X11 display in the GitHub Actions runner |\n| `order-demo.mp4` | Separate animated top-down tactical view built from actual StarCraft II unit telemetry, with order labels, zone targets, unit paths and movement consequences |
 | `demo.SC2Replay` | Native StarCraft II replay of the actual match; open it in a compatible desktop StarCraft II client |
 | `scene-final.png` | Final tactical frame |
 | `result.json` | Match result written by NachOS |
