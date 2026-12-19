@@ -14,15 +14,17 @@ RENDER_DIR = ARTIFACTS / "render-frames"
 WIDTH = 1280
 HEIGHT = 720
 _frame_count = 0
+_last_render_loop = -16
 _installed = False
 
 
 def reset_capture() -> None:
     """Clear frames from any previous run."""
-    global _frame_count
+    global _frame_count, _last_render_loop
     shutil.rmtree(RENDER_DIR, ignore_errors=True)
     RENDER_DIR.mkdir(parents=True, exist_ok=True)
     _frame_count = 0
+    _last_render_loop = -16
 
 
 def frame_count() -> int:
@@ -47,9 +49,12 @@ def install_capture() -> None:
         return options
 
     def observation_with_render_capture(self, *, game_loop: int | None = None):
-        global _frame_count
+        global _frame_count, _last_render_loop
         response = original_observation(self, game_loop=game_loop)
         if response.HasField("observation") and response.observation.HasField("render_data"):
+            current_loop = int(response.observation.game_loop)
+            if current_loop - _last_render_loop < 16:
+                return response
             rendered = response.observation.render_data.map
             if rendered.HasField("data") and rendered.HasField("size"):
                 width, height = int(rendered.size.x), int(rendered.size.y)
@@ -65,6 +70,7 @@ def install_capture() -> None:
                 RENDER_DIR.mkdir(parents=True, exist_ok=True)
                 frame.save(RENDER_DIR / f"frame-{_frame_count:06d}.png")
                 _frame_count += 1
+                _last_render_loop = current_loop
         return response
 
     sc2_client._raw_interface = raw_interface_with_render
