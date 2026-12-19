@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   demo:
-    name: Run real StarCraft II match and render recording
+    name: Run real StarCraft II match and capture gameplay
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -50,34 +50,28 @@ jobs:
       - name: Install demo dependencies and FFmpeg
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg xvfb
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
       - name: Run parser, game adapter and renderer tests
         run: python -m unittest discover -s tests -v
 
-      - name: Run StarCraft II match and save native replay
+      - name: Capture native StarCraft II gameplay and save replay
         run: |
           mkdir -p artifacts
-          python -m demo.run_game \
-            --Map PylonAIE_v4 \
-            --ComputerRace ZERG \
-            --ComputerDifficulty VERY_EASY \
-            --TimeLimit 90 \
-            --ResultFile artifacts/result.json \
-            --ReplayFile artifacts/demo.SC2Replay
+          xvfb-run -a -s "-screen 0 1280x720x24" python -m demo.capture_gameplay
 
-      - name: Render annotated MP4 from actual game telemetry
+      - name: Render separate annotated MP4 from actual game telemetry
         run: python -m demo.render_video
 
-      - name: Upload replay, MP4, telemetry and result
+      - name: Upload both videos, replay, telemetry and result
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: starcraft-order-demo
           path: |
-            artifacts/order-demo.mp4
+            artifacts/starcraft-rendering.mp4\n            artifacts/order-demo.mp4
             artifacts/demo.SC2Replay
             artifacts/scene-final.png
             artifacts/result.json
