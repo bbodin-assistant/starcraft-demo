@@ -23,7 +23,7 @@ The parser validates the order file before the match. During the match, NachOS s
 Zones are resolved from the actual map start locations:
 - `HOME`: our starting location.
 - `MIDFIELD`: halfway from our start toward the opponent.
-- `ENEMY_APPROACH`: 80% of the distance from our start toward the opponent.
+- `ENEMY_APPROACH`: 65% of the distance from our start toward the opponent, on the approach route before the enemy resource line.
 - `ENEMY_BASE`: the opponent's start location.
 
 ## Run locally
@@ -37,7 +37,7 @@ LIBGL_ALWAYS_SOFTWARE=1 python -m demo.capture_gameplay
 python -m demo.render_video
 ```
 
-The capture command runs the real match, saves the native replay, and encodes the game's rendered observations as `artifacts/starcraft-rendering.mp4`. The tactical renderer creates the separate `artifacts/order-demo.mp4`.
+The capture command runs the real match, saves the native replay, and encodes the game's rendered observations as `artifacts/starcraft-rendering.mp4`. The live camera follows charlie, the SCV assigned the `ATTACK` order, while the match records all three SCVs. The tactical renderer creates the separate `artifacts/order-demo.mp4` from the same match telemetry.
 
 ## Run on GitHub Actions
 
@@ -61,10 +61,11 @@ The workflow uses NachOS's pinned `setup-sc2` action. That action downloads Bliz
 | `result.json` | Match result written by NachOS. |
 | `scene.json` | Resolved map-zone coordinates and assigned unit tags. |
 | `telemetry.jsonl` | Timestamped in-game unit positions and health. |
+| `render-camera-track.jsonl` | Camera centers and the three SCV positions used to verify native camera-follow behavior. |
 
 ### Rendering detail
 
-The StarCraft II Linux client runs without its normal desktop UI. The additional video is not a mock-up or a telemetry drawing: the workflow enables the native SC2 render interface, receives the game's rendered map images from the game client, and encodes those images into `starcraft-rendering.mp4`. OSMesa supplies software rendering on the GitHub runner. The workflow checks the video for visible image content and fails rather than publishing an all-black capture.
+The StarCraft II Linux client runs without its normal desktop UI. The additional video is not a mock-up or a telemetry drawing: the workflow enables the native SC2 render interface, receives the game's rendered map images from the game client, and encodes those images into `starcraft-rendering.mp4`. The player client also sends a native raw camera-move action every 16 game loops to center the view on charlie's current position; it does not reopen a replay or attach a second observer. OSMesa supplies software rendering on the GitHub runner. The workflow checks the video for visible image content and fails rather than publishing an all-black capture.
 
 ## Order syntax
 
