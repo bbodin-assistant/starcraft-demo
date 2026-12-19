@@ -7,7 +7,7 @@ on:
         description: "I have read and agree to Blizzard's AI and Machine Learning License; the setup action will accept it to download the client."
         required: true
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
