@@ -255,8 +255,13 @@ def run_with_observer() -> None:
                     raise RuntimeError(
                         f"StarCraft refused the observer connection: {observer_response.error_details}"
                     )
+                observer_client._player_id = observer_response.player_id
                 set_render_client(observer_client)
-                print(f"Live observer joined player id {player_id}", flush=True)
+                print(
+                    f"Live observer joined: observed_player_id={player_id}, "
+                    f"observer_connection_id={observer_response.player_id}",
+                    flush=True,
+                )
 
                 frame_queue: queue.Queue = queue.Queue()
                 _observer_frame_queue = frame_queue
