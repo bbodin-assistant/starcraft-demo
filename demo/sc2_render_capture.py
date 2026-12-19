@@ -74,7 +74,7 @@ def _follow_camera(client, observation) -> None:
         for tag in _follow_tags
         if tag in by_tag
     ]
-    client.act([
+    camera_response = client.act([
         sc2api_pb2.Action(
             action_raw=raw_pb2.ActionRaw(
                 camera_move=raw_pb2.ActionRawCameraMove(
@@ -83,6 +83,11 @@ def _follow_camera(client, observation) -> None:
             )
         )
     ])
+    if len(camera_response.result) != 1 or int(camera_response.result[0]) != 1:
+        raise RuntimeError(
+            f"StarCraft rejected the live camera move for SCV {focus_tag}: "
+            f"{list(camera_response.result)}"
+        )
     with TRACK_FILE.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps({
             "frame": _frame_count,
