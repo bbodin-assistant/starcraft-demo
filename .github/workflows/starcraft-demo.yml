@@ -1,8 +1,6 @@
 name: StarCraft II order-to-agent demo
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       accept_blizzard_ai_ml_license:
