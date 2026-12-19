@@ -41,7 +41,7 @@ def _zone_points() -> dict[str, Any]:
     return {
         "HOME": start,
         "MIDFIELD": start.towards(enemy, distance * 0.5),
-        "ENEMY_APPROACH": start.towards(enemy, distance * 0.8),
+        "ENEMY_APPROACH": start.towards(enemy, distance * 0.65),
         "ENEMY_BASE": enemy,
     }
 
