@@ -1,34 +1,46 @@
-"""Capture native StarCraft II render observations from the SC2 API."""
+"""Capture and camera-track native StarCraft II render observations."""
 
 from __future__ import annotations
 
+import json
 import shutil
 from ctypes.util import find_library
 from pathlib import Path
-
-from sc2nachos.run import _game_process
+from statistics import mean
 
 from PIL import Image
+from s2clientprotocol import common_pb2, sc2api_pb2
+from sc2nachos.run import _game_process
 from sc2nachos.protocol import _client as sc2_client
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT / "artifacts"
 RENDER_DIR = ARTIFACTS / "render-frames"
+TRACK_FILE = ARTIFACTS / "render-camera-track.jsonl"
 WIDTH = 1280
 HEIGHT = 720
 _frame_count = 0
 _last_render_loop = -16
 _diagnostic_count = 0
 _installed = False
+_follow_tags: tuple[int, ...] = ()
 
 
 def reset_capture() -> None:
-    """Clear frames from any previous run."""
-    global _frame_count, _last_render_loop
+    """Clear frames and camera diagnostics from any previous run."""
+    global _frame_count, _last_render_loop, _diagnostic_count
     shutil.rmtree(RENDER_DIR, ignore_errors=True)
     RENDER_DIR.mkdir(parents=True, exist_ok=True)
+    TRACK_FILE.write_text("", encoding="utf-8")
     _frame_count = 0
     _last_render_loop = -16
+    _diagnostic_count = 0
+
+
+def set_camera_follow_tags(tags) -> None:
+    """Set the exact live unit tags the native render camera must keep in frame."""
+    global _follow_tags
+    _follow_tags = tuple(int(tag) for tag in tags)
 
 
 def frame_count() -> int:
@@ -39,8 +51,64 @@ def osmesa_library() -> str | None:
     return find_library("OSMesa")
 
 
+def _follow_camera(client, observation) -> None:
+    """Move the in-game render camera to frame the ordered units, not the unattended home base."""
+    if not _follow_tags or not observation.HasField("raw_data"):
+        return
+    by_tag = {
+        int(unit.tag): unit
+        for unit in observation.raw_data.units
+        if int(unit.tag) in _follow_tags
+    }
+    positions = [
+        (float(by_tag[tag].pos.x), float(by_tag[tag].pos.y))
+        for tag in _follow_tags
+        if tag in by_tag
+    ]
+    if not positions:
+        return
+
+    center_x = mean(point[0] for point in positions)
+    center_y = mean(point[1] for point in positions)
+    spread = max(
+        max(point[0] for point in positions) - min(point[0] for point in positions),
+        max(point[1] for point in positions) - min(point[1] for point in positions),
+    )
+    # Zoom out as the three agents fan out so all ordered units remain visible.
+    distance = max(28.0, spread * 2.4 + 24.0)
+    request = sc2api_pb2.Request(
+        observer_action=sc2api_pb2.RequestObserverAction(
+            actions=[
+                sc2api_pb2.ObserverAction(
+                    camera_move=sc2api_pb2.ActionObserverCameraMove(
+                        world_pos=common_pb2.Point2D(x=center_x, y=center_y),
+                        distance=distance,
+                    )
+                )
+            ]
+        )
+    )
+    # SC2 exposes camera positioning through RequestObserverAction. It returns
+    # obs_action even while the participant is playing with the render interface.
+    client._send(request, "obs_action")
+    with TRACK_FILE.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps({
+            "frame": _frame_count,
+            "game_loop": int(observation.game_loop),
+            "camera_x": center_x,
+            "camera_y": center_y,
+            "camera_distance": distance,
+            "units": [
+                {"tag": tag, "x": x, "y": y}
+                for tag, (x, y) in zip(
+                    [tag for tag in _follow_tags if tag in by_tag], positions
+                )
+            ],
+        }) + "\n")
+
+
 def install_capture() -> None:
-    """Enable SC2 rendered-map observations alongside NachOS raw observations."""
+    """Enable SC2 rendered-map observations and follow the commanded agents."""
     global _installed
     if _installed:
         return
@@ -102,30 +170,30 @@ def install_capture() -> None:
                         flush=True,
                     )
                 _diagnostic_count += 1
-        if response.HasField("observation") and response.observation.HasField("render_data"):
-            current_loop = int(response.observation.game_loop)
-            if current_loop - _last_render_loop < 16:
-                return response
-            rendered = response.observation.render_data.map
-            if rendered.HasField("data") and rendered.HasField("size"):
-                width, height = int(rendered.size.x), int(rendered.size.y)
-                if rendered.bits_per_pixel == 24 and len(rendered.data) == width * height * 3:
-                    frame = Image.frombytes("RGB", (width, height), rendered.data)
-                elif rendered.bits_per_pixel == 32 and len(rendered.data) == width * height * 4:
-                    frame = Image.frombytes("RGBA", (width, height), rendered.data).convert("RGB")
-                else:
-                    raise RuntimeError(
-                        f"Unexpected SC2 render format: {rendered.bits_per_pixel} bits/pixel, "
-                        f"{len(rendered.data)} bytes for {width}x{height}"
-                    )
-                RENDER_DIR.mkdir(parents=True, exist_ok=True)
-                frame.save(RENDER_DIR / f"frame-{_frame_count:06d}.png")
-                _frame_count += 1
-                _last_render_loop = current_loop
+            if observation.HasField("render_data") and int(observation.game_loop) - _last_render_loop >= 16:
+                rendered = observation.render_data.map
+                if rendered.HasField("data") and rendered.HasField("size"):
+                    width, height = int(rendered.size.x), int(rendered.size.y)
+                    if rendered.bits_per_pixel == 24 and len(rendered.data) == width * height * 3:
+                        frame = Image.frombytes("RGB", (width, height), rendered.data)
+                    elif rendered.bits_per_pixel == 32 and len(rendered.data) == width * height * 4:
+                        frame = Image.frombytes("RGBA", (width, height), rendered.data).convert("RGB")
+                    else:
+                        raise RuntimeError(
+                            f"Unexpected SC2 render format: {rendered.bits_per_pixel} bits/pixel, "
+                            f"{len(rendered.data)} bytes for {width}x{height}"
+                        )
+                    RENDER_DIR.mkdir(parents=True, exist_ok=True)
+                    frame.save(RENDER_DIR / f"frame-{_frame_count:06d}.png")
+                    _frame_count += 1
+                    _last_render_loop = int(observation.game_loop)
+            # Apply camera position after saving this observation; the next rendered
+            # observation is then framed around the ordered agents' current positions.
+            _follow_camera(self, observation)
         return response
 
     sc2_client._raw_interface = raw_interface_with_render
     sc2_client.Client.join_game.__globals__["_raw_interface"] = raw_interface_with_render
     sc2_client.Client.observation = observation_with_render_capture
     _installed = True
-    print("SC2 render hooks installed", flush=True)
+    print("SC2 render and unit-follow camera hooks installed", flush=True)
