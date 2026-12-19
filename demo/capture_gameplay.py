@@ -6,6 +6,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,6 +50,18 @@ def capture() -> None:
         if recorder.poll() is not None:
             raise RuntimeError("FFmpeg exited before the game started; X11 capture could not be initialized.")
 
+        def report_windows() -> None:
+            time.sleep(4)
+            try:
+                windows = subprocess.run(
+                    ["xwininfo", "-root", "-tree"],
+                    check=True, capture_output=True, text=True, timeout=5,
+                )
+                print("X11 window tree during match:\\n" + windows.stdout, flush=True)
+            except (OSError, subprocess.SubprocessError) as error:
+                print(f"Could not inspect X11 windows: {error}", flush=True)
+
+        threading.Thread(target=report_windows, daemon=True).start()
         game = subprocess.run(
             [
                 sys.executable, "-m", "demo.run_game",
