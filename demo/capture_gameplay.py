@@ -24,7 +24,7 @@ def capture() -> None:
 
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     OUTPUT.unlink(missing_ok=True)
-    input_display = f"{display}.0"
+    input_display = display if "." in display.rsplit(":", 1)[-1] else f"{display}.0"
 
     recorder = subprocess.Popen(
         [
