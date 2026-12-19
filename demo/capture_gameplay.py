@@ -11,8 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT / "artifacts"
 OUTPUT = ARTIFACTS / "starcraft-rendering.mp4"
-WIDTH = 1280
-HEIGHT = 720
+WIDTH = 1920
+HEIGHT = 1080
 FPS = 30
 
 
@@ -87,7 +87,30 @@ def capture() -> None:
     duration = float(probe.stdout.strip())
     if duration < 5:
         raise RuntimeError(f"Native StarCraft screen recording is too short ({duration:.2f}s).")
-    print(f"Captured native StarCraft II display: {OUTPUT} ({duration:.1f}s, {OUTPUT.stat().st_size} bytes)")
+
+    # A valid H.264 file can still be a blank Xvfb desktop. Sample one frame per
+    # second and reject a capture that never contains visible rendered content.
+    analysis = subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-i", str(OUTPUT),
+            "-vf", "fps=1,signalstats,metadata=print:file=-",
+            "-an", "-f", "null", "-",
+        ],
+        check=True, capture_output=True, text=True,
+    )
+    import re
+    luminance = [
+        float(value)
+        for value in re.findall(r"lavfi\\.signalstats\\.YAVG=([0-9.]+)", analysis.stdout)
+    ]
+    if not luminance or max(luminance) <= 20:
+        raise RuntimeError(
+            "The StarCraft capture is black: no visible client rendering was detected on the X11 display."
+        )
+    print(
+        f"Captured native StarCraft II display: {OUTPUT} "
+        f"({duration:.1f}s, {OUTPUT.stat().st_size} bytes, peak sampled luma {max(luminance):.1f})"
+    )
 
 
 if __name__ == "__main__":
