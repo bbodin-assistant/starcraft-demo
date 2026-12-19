@@ -22,8 +22,8 @@ The parser validates the syntax and assignments before the match. During the mat
 
 Zones are resolved from the actual map start locations:
 - `HOME`: our starting location.
-- `MIDFIELD`: 15 game units from our start toward the opponent.
-- `ENEMY_APPROACH`: 28 game units from our start toward the opponent.
+- `MIDFIELD`: halfway from our start toward the opponent.
+- `ENEMY_APPROACH`: 80% of the distance from our start toward the opponent.
 - `ENEMY_BASE`: the opponent's start location.
 
 ## Run it locally
