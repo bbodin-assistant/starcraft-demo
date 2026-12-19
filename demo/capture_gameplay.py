@@ -1,94 +1,59 @@
-"""Capture the native StarCraft II client window while the real match runs."""
+"""Run a real match and encode the native StarCraft II render observations."""
 
 from __future__ import annotations
 
-import os
-import signal
+import shutil
 import subprocess
 import sys
-import threading
 from pathlib import Path
+
+from demo.sc2_render_capture import RENDER_DIR, frame_count
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT / "artifacts"
 OUTPUT = ARTIFACTS / "starcraft-rendering.mp4"
-WIDTH = 1920
-HEIGHT = 1080
-FPS = 30
 
 
 def capture() -> None:
-    """Record the X11 display concurrently with the StarCraft II match."""
-    display = os.environ.get("DISPLAY")
-    if not display:
-        raise RuntimeError("DISPLAY is unset. Run this command inside xvfb-run or an X session.")
-
+    """Run StarCraft II, collect its rendered observation frames, and encode them."""
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     OUTPUT.unlink(missing_ok=True)
-    input_display = display if "." in display.rsplit(":", 1)[-1] else f"{display}.0"
+    shutil.rmtree(RENDER_DIR, ignore_errors=True)
 
-    recorder = subprocess.Popen(
+    game = subprocess.run(
+        [
+            sys.executable, "-m", "demo.run_game",
+            "--Map", "PylonAIE_v4",
+            "--ComputerRace", "ZERG",
+            "--ComputerDifficulty", "VERY_EASY",
+            "--TimeLimit", "90",
+            "--ResultFile", str(ARTIFACTS / "result.json"),
+            "--ReplayFile", str(ARTIFACTS / "demo.SC2Replay"),
+        ],
+        cwd=ROOT,
+        check=False,
+    )
+    if game.returncode != 0:
+        raise subprocess.CalledProcessError(game.returncode, "demo.run_game")
+
+    frames = sorted(RENDER_DIR.glob("frame-*.png"))
+    if len(frames) < 5:
+        raise RuntimeError(
+            f"StarCraft II returned only {len(frames)} rendered frames; expected at least 5. "
+            "Check that libosmesa6 is installed and the SC2 render interface is enabled."
+        )
+
+    subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-loglevel", "warning", "-y",
-            "-thread_queue_size", "512",
-            "-f", "x11grab", "-draw_mouse", "0",
-            "-framerate", str(FPS), "-video_size", f"{WIDTH}x{HEIGHT}",
-            "-i", input_display,
-            "-an", "-c:v", "libx264", "-preset", "ultrafast",
+            "-framerate", "12", "-start_number", "0",
+            "-i", str(RENDER_DIR / "frame-%06d.png"),
+            "-an", "-c:v", "libx264", "-preset", "medium",
             "-pix_fmt", "yuv420p", "-movflags", "+faststart",
             str(OUTPUT),
         ],
-        stdout=subprocess.DEVNULL,
-        stderr=None,
+        check=True,
     )
-
-    game_status = 1
-    try:
-        # Give FFmpeg time to connect to Xvfb before the game opens its window.
-        import time
-        time.sleep(2)
-        if recorder.poll() is not None:
-            raise RuntimeError("FFmpeg exited before the game started; X11 capture could not be initialized.")
-
-        def report_windows() -> None:
-            time.sleep(4)
-            try:
-                windows = subprocess.run(
-                    ["xwininfo", "-root", "-tree"],
-                    check=True, capture_output=True, text=True, timeout=5,
-                )
-                print("X11 window tree during match:\\n" + windows.stdout, flush=True)
-            except (OSError, subprocess.SubprocessError) as error:
-                print(f"Could not inspect X11 windows: {error}", flush=True)
-
-        threading.Thread(target=report_windows, daemon=True).start()
-        game = subprocess.run(
-            [
-                sys.executable, "-m", "demo.run_game",
-                "--Map", "PylonAIE_v4",
-                "--ComputerRace", "ZERG",
-                "--ComputerDifficulty", "VERY_EASY",
-                "--TimeLimit", "90",
-                "--ResultFile", str(ARTIFACTS / "result.json"),
-                "--ReplayFile", str(ARTIFACTS / "demo.SC2Replay"),
-            ],
-            cwd=ROOT,
-            check=False,
-        )
-        game_status = game.returncode
-    finally:
-        if recorder.poll() is None:
-            recorder.send_signal(signal.SIGINT)
-        try:
-            recorder.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            recorder.kill()
-            recorder.wait(timeout=10)
-
-    if game_status != 0:
-        raise subprocess.CalledProcessError(game_status, "demo.run_game")
-    if not OUTPUT.exists() or OUTPUT.stat().st_size < 10_000:
-        raise RuntimeError("Native StarCraft screen recording is missing or unexpectedly small.")
 
     probe = subprocess.run(
         [
@@ -98,11 +63,9 @@ def capture() -> None:
         check=True, capture_output=True, text=True,
     )
     duration = float(probe.stdout.strip())
-    if duration < 5:
-        raise RuntimeError(f"Native StarCraft screen recording is too short ({duration:.2f}s).")
+    if duration < 2 or not OUTPUT.exists() or OUTPUT.stat().st_size < 10_000:
+        raise RuntimeError(f"Native StarCraft rendering video is invalid ({duration:.2f}s).")
 
-    # A valid H.264 file can still be a blank Xvfb desktop. Sample one frame per
-    # second and reject a capture that never contains visible rendered content.
     analysis = subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-i", str(OUTPUT),
@@ -117,13 +80,13 @@ def capture() -> None:
         for value in re.findall(r"lavfi\.signalstats\.YAVG=([0-9.]+)", analysis.stdout)
     ]
     if not luminance or max(luminance) <= 20:
-        raise RuntimeError(
-            "The StarCraft capture is black: no visible client rendering was detected on the X11 display."
-        )
+        raise RuntimeError("StarCraft returned only black render frames; refusing to publish the video.")
+
     print(
-        f"Captured native StarCraft II display: {OUTPUT} "
+        f"Captured {len(frames)} native StarCraft II render frames to {OUTPUT} "
         f"({duration:.1f}s, {OUTPUT.stat().st_size} bytes, peak sampled luma {max(luminance):.1f})"
     )
+    shutil.rmtree(RENDER_DIR, ignore_errors=True)
 
 
 if __name__ == "__main__":
