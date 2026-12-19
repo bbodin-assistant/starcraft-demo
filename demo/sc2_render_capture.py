@@ -15,6 +15,7 @@ WIDTH = 1280
 HEIGHT = 720
 _frame_count = 0
 _last_render_loop = -16
+_diagnostic_count = 0
 _installed = False
 
 
@@ -46,11 +47,35 @@ def install_capture() -> None:
         options.render.resolution.y = HEIGHT
         options.render.minimap_resolution.x = 256
         options.render.minimap_resolution.y = 256
+        print(
+            f"SC2 render requested: {WIDTH}x{HEIGHT}, "
+            f"render_enabled={options.HasField('render')}",
+            flush=True,
+        )
         return options
 
     def observation_with_render_capture(self, *, game_loop: int | None = None):
-        global _frame_count, _last_render_loop
+        global _frame_count, _last_render_loop, _diagnostic_count
         response = original_observation(self, game_loop=game_loop)
+        if response.HasField("observation"):
+            observation = response.observation
+            if _diagnostic_count < 3:
+                has_render = observation.HasField("render_data")
+                if has_render:
+                    image = observation.render_data.map
+                    print(
+                        f"SC2 render response: loop={observation.game_loop}, "
+                        f"render_data={has_render}, image_data={image.HasField('data')}, "
+                        f"image_size={image.size if image.HasField('size') else None}, "
+                        f"bits_per_pixel={image.bits_per_pixel}, bytes={len(image.data)}",
+                        flush=True,
+                    )
+                else:
+                    print(
+                        f"SC2 render response: loop={observation.game_loop}, render_data=False",
+                        flush=True,
+                    )
+                _diagnostic_count += 1
         if response.HasField("observation") and response.observation.HasField("render_data"):
             current_loop = int(response.observation.game_loop)
             if current_loop - _last_render_loop < 16:
