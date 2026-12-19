@@ -64,7 +64,6 @@ def initialize_artifacts(_: GameStartEvent) -> None:
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     (ARTIFACTS / "telemetry.jsonl").write_text("", encoding="utf-8")
     (ARTIFACTS / "scene.json").unlink(missing_ok=True)
-    reset_capture()
 
 
 def _write_scene(zones: dict[str, Any]) -> None:
