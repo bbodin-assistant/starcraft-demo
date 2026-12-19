@@ -24,17 +24,26 @@ _last_render_loop = -16
 _diagnostic_count = 0
 _installed = False
 _follow_tags: tuple[int, ...] = ()
+_render_client = None
 
 
 def reset_capture() -> None:
     """Clear frames and camera diagnostics from any previous run."""
-    global _frame_count, _last_render_loop, _diagnostic_count
+    global _frame_count, _last_render_loop, _diagnostic_count, _follow_tags, _render_client
     shutil.rmtree(RENDER_DIR, ignore_errors=True)
     RENDER_DIR.mkdir(parents=True, exist_ok=True)
     TRACK_FILE.write_text("", encoding="utf-8")
     _frame_count = 0
     _last_render_loop = -16
     _diagnostic_count = 0
+    _follow_tags = ()
+    _render_client = None
+
+
+def set_render_client(client) -> None:
+    """Select the live observer client used for native rendered frames."""
+    global _render_client
+    _render_client = client
 
 
 def set_camera_follow_tags(tags) -> None:
@@ -88,8 +97,7 @@ def _follow_camera(client, observation) -> None:
             ]
         )
     )
-    # SC2 exposes camera positioning through RequestObserverAction. It returns
-    # obs_action even while the participant is playing with the render interface.
+    # SC2 only accepts observer camera actions from an observer connection.
     client._send(request, "obs_action")
     with TRACK_FILE.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps({
@@ -151,7 +159,7 @@ def install_capture() -> None:
         if _diagnostic_count == 0:
             print(f"SC2 observation hook called: game_loop={game_loop}", flush=True)
         response = original_observation(self, game_loop=game_loop)
-        if response.HasField("observation"):
+        if self is _render_client and response.HasField("observation"):
             observation = response.observation
             if _diagnostic_count < 3:
                 has_render = observation.HasField("render_data")
