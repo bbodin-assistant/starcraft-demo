@@ -105,7 +105,7 @@ def _assign_and_issue() -> bool:
         order = order_by_agent[spec.name]
         ability = AbilityId.MOVE if order.action == "MOVE" else AbilityId.ATTACK
         # NachOS OwnUnit exposes issue(), not python-sc2's command().
-        unit.issue(ability, target=zones[order.zone], force=True)
+        unit.issue(ability, target=zones[order.zone])
         print(
             f"ORDER_EXECUTED agent={spec.name} unit_tag={unit.tag} "
             f"action={order.action} zone={order.zone} target={_xy(zones[order.zone])}",
