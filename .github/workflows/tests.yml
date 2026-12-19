@@ -28,4 +28,4 @@ jobs:
       - name: Run parser, game adapter and MP4 renderer tests
         run: python -m unittest discover -s tests -v
       - name: Import game and renderer modules against the pinned API package
-        run: python -c "import demo.run_game; import demo.render_video"
+        run: python -c "import demo.run_game; import demo.render_video; import demo.capture_gameplay"
