@@ -71,7 +71,8 @@ jobs:
         with:
           name: starcraft-order-demo
           path: |
-            artifacts/starcraft-rendering.mp4\n            artifacts/order-demo.mp4
+            artifacts/starcraft-rendering.mp4
+            artifacts/order-demo.mp4
             artifacts/demo.SC2Replay
             artifacts/scene-final.png
             artifacts/result.json
