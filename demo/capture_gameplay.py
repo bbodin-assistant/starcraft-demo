@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from demo.sc2_render_capture import RENDER_DIR, frame_count
+from demo.sc2_render_capture import RENDER_DIR, osmesa_library
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT / "artifacts"
@@ -16,6 +16,8 @@ OUTPUT = ARTIFACTS / "starcraft-rendering.mp4"
 
 def capture() -> None:
     """Run StarCraft II, collect its rendered observation frames, and encode them."""
+    if not osmesa_library():
+        raise RuntimeError("OSMesa was not found. Install libosmesa6 and libosmesa6-dev.")
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     OUTPUT.unlink(missing_ok=True)
     shutil.rmtree(RENDER_DIR, ignore_errors=True)
