@@ -42,6 +42,22 @@ class OrderParserTests(unittest.TestCase):
                 "ORDER alpha MOVE HOME\nORDER bravo MOVE MIDFIELD\n"
             )
 
+    def test_duplicate_agent_name_fails(self):
+        with self.assertRaisesRegex(ValueError, "duplicate agent"):
+            self.parse("AGENT alpha SCV 0\nAGENT alpha SCV 1\nORDER alpha MOVE HOME\n")
+
+    def test_duplicate_order_fails(self):
+        with self.assertRaisesRegex(ValueError, "more than one order"):
+            self.parse(
+                "AGENT alpha SCV 0\n"
+                "ORDER alpha MOVE HOME\n"
+                "ORDER alpha ATTACK ENEMY_BASE\n"
+            )
+
+    def test_negative_index_fails(self):
+        with self.assertRaisesRegex(ValueError, "zero or greater"):
+            self.parse("AGENT alpha SCV -1\nORDER alpha MOVE HOME\n")
+
 
 if __name__ == "__main__":
     unittest.main()
