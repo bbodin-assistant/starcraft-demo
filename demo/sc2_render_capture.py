@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import shutil
+from ctypes.util import find_library
 from pathlib import Path
+
+from sc2nachos.run import _game_process
 
 from PIL import Image
 from sc2nachos.protocol import _client as sc2_client
@@ -40,6 +43,17 @@ def install_capture() -> None:
 
     original_raw_interface = sc2_client._raw_interface
     original_observation = sc2_client.Client.observation
+    original_launch_command = _game_process.launch_command
+    osmesa_library = find_library("OSMesa")
+    if not osmesa_library:
+        raise RuntimeError("OSMesa was not found. Install libosmesa6 and libosmesa6-dev.")
+
+    def launch_command_with_osmesa(*args, **kwargs):
+        command = original_launch_command(*args, **kwargs)
+        return [*command, "-osmesapath", osmesa_library]
+
+    _game_process.launch_command = launch_command_with_osmesa
+    print(f"SC2 launch configured with OSMesa: {osmesa_library}", flush=True)
     print(
         f"Installing SC2 render hooks: module={sc2_client.__name__}, "
         f"client_module={sc2_client.Client.__module__}, "
