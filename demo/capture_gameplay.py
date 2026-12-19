@@ -136,7 +136,7 @@ def capture() -> None:
     )
     luminance = [
         float(value)
-        for value in re.findall(r"lavfi\\.signalstats\\.YAVG=([0-9.]+)", analysis.stdout)
+        for value in re.findall(r"lavfi\.signalstats\.YAVG=([0-9.]+)", analysis.stdout)
     ]
     if not luminance or max(luminance) <= 20:
         raise RuntimeError("StarCraft returned only black render frames; refusing to publish the video.")
