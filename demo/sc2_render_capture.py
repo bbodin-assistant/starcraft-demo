@@ -35,6 +35,10 @@ def frame_count() -> int:
     return _frame_count
 
 
+def osmesa_library() -> str | None:
+    return find_library("OSMesa")
+
+
 def install_capture() -> None:
     """Enable SC2 rendered-map observations alongside NachOS raw observations."""
     global _installed
@@ -44,16 +48,16 @@ def install_capture() -> None:
     original_raw_interface = sc2_client._raw_interface
     original_observation = sc2_client.Client.observation
     original_launch_command = _game_process.launch_command
-    osmesa_library = find_library("OSMesa")
-    if not osmesa_library:
-        raise RuntimeError("OSMesa was not found. Install libosmesa6 and libosmesa6-dev.")
+    osmesa_path = osmesa_library()
+    if osmesa_path:
+        def launch_command_with_osmesa(*args, **kwargs):
+            command = original_launch_command(*args, **kwargs)
+            return [*command, "-osmesapath", osmesa_path]
 
-    def launch_command_with_osmesa(*args, **kwargs):
-        command = original_launch_command(*args, **kwargs)
-        return [*command, "-osmesapath", osmesa_library]
-
-    _game_process.launch_command = launch_command_with_osmesa
-    print(f"SC2 launch configured with OSMesa: {osmesa_library}", flush=True)
+        _game_process.launch_command = launch_command_with_osmesa
+        print(f"SC2 launch configured with OSMesa: {osmesa_path}", flush=True)
+    else:
+        print("OSMesa is not installed; native render capture will fail until libosmesa6 is installed.", flush=True)
     print(
         f"Installing SC2 render hooks: module={sc2_client.__name__}, "
         f"client_module={sc2_client.Client.__module__}, "
