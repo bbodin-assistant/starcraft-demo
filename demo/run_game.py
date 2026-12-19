@@ -284,7 +284,7 @@ def run_with_observer() -> None:
                 try:
                     result = api.play(
                         player_client,
-                        steps_per_turn=1,
+                        steps_per_turn=16,
                         time_limit=GameTime(seconds=90),
                         save_replay_to=ARTIFACTS / "demo.SC2Replay",
                     )
