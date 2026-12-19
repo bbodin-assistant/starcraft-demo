@@ -15,5 +15,13 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Compile all Python modules
+        run: python -m compileall -q demo tests
       - name: Validate order DSL
         run: python -m unittest discover -s tests -v
+      - name: Import game and renderer modules against the pinned API package
+        run: python -c "import demo.run_game; import demo.render_video"
