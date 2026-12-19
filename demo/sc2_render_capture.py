@@ -6,7 +6,6 @@ import json
 import shutil
 from ctypes.util import find_library
 from pathlib import Path
-from statistics import mean
 
 from PIL import Image
 from s2clientprotocol import common_pb2, raw_pb2, sc2api_pb2
@@ -70,6 +69,11 @@ def _follow_camera(client, observation) -> None:
         return
     center_x = float(by_tag[focus_tag].pos.x)
     center_y = float(by_tag[focus_tag].pos.y)
+    positions = [
+        (float(by_tag[tag].pos.x), float(by_tag[tag].pos.y))
+        for tag in _follow_tags
+        if tag in by_tag
+    ]
     client.act([
         sc2api_pb2.Action(
             action_raw=raw_pb2.ActionRaw(
