@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from demo.sc2_render_capture import install_capture, reset_capture
+
 from sc2nachos import AbilityId, Api, GameTime, Race, run_from_command_line
 from sc2nachos.events import GameStartEvent, TurnEvent
 from sc2nachos.run import GameProcess
@@ -29,6 +31,8 @@ GameProcess.launch = classmethod(_launch_visible_client)
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT / "artifacts"
 ORDER_FILE = ROOT / "demo" / "orders.txt"
+
+install_capture()
 
 AGENTS, ORDERS = parse_orders(ORDER_FILE)
 api = Api()
@@ -65,6 +69,7 @@ def initialize_artifacts(_: GameStartEvent) -> None:
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     (ARTIFACTS / "telemetry.jsonl").write_text("", encoding="utf-8")
     (ARTIFACTS / "scene.json").unlink(missing_ok=True)
+    reset_capture()
 
 
 def _write_scene(zones: dict[str, Any]) -> None:
