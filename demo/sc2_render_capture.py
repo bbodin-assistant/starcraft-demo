@@ -9,7 +9,7 @@ from pathlib import Path
 from statistics import mean
 
 from PIL import Image
-from s2clientprotocol import common_pb2, sc2api_pb2
+from s2clientprotocol import common_pb2, raw_pb2, sc2api_pb2
 from sc2nachos.run import _game_process
 from sc2nachos.protocol import _client as sc2_client
 
@@ -24,12 +24,11 @@ _last_render_loop = -16
 _diagnostic_count = 0
 _installed = False
 _follow_tags: tuple[int, ...] = ()
-_render_client = None
 
 
 def reset_capture() -> None:
     """Clear frames and camera diagnostics from any previous run."""
-    global _frame_count, _last_render_loop, _diagnostic_count, _follow_tags, _render_client
+    global _frame_count, _last_render_loop, _diagnostic_count, _follow_tags
     shutil.rmtree(RENDER_DIR, ignore_errors=True)
     RENDER_DIR.mkdir(parents=True, exist_ok=True)
     TRACK_FILE.write_text("", encoding="utf-8")
@@ -37,13 +36,6 @@ def reset_capture() -> None:
     _last_render_loop = -16
     _diagnostic_count = 0
     _follow_tags = ()
-    _render_client = None
-
-
-def set_render_client(client) -> None:
-    """Select the live observer client used for native rendered frames."""
-    global _render_client
-    _render_client = client
 
 
 def set_camera_follow_tags(tags) -> None:
@@ -69,43 +61,31 @@ def _follow_camera(client, observation) -> None:
         for unit in observation.raw_data.units
         if int(unit.tag) in _follow_tags
     }
-    positions = [
-        (float(by_tag[tag].pos.x), float(by_tag[tag].pos.y))
-        for tag in _follow_tags
-        if tag in by_tag
-    ]
-    if not positions:
+    # Keep the camera on the primary ordered unit (the final assigned tag, charlie/ATTACK),
+    # while recording every ordered SCV position for alignment checks.
+    focus_tag = _follow_tags[-1]
+    if focus_tag not in by_tag:
+        focus_tag = next((tag for tag in _follow_tags if tag in by_tag), None)
+    if focus_tag is None:
         return
-
-    center_x = mean(point[0] for point in positions)
-    center_y = mean(point[1] for point in positions)
-    spread = max(
-        max(point[0] for point in positions) - min(point[0] for point in positions),
-        max(point[1] for point in positions) - min(point[1] for point in positions),
-    )
-    # Zoom out as the three agents fan out so all ordered units remain visible.
-    distance = max(28.0, spread * 2.4 + 24.0)
-    request = sc2api_pb2.Request(
-        observer_action=sc2api_pb2.RequestObserverAction(
-            actions=[
-                sc2api_pb2.ObserverAction(
-                    camera_move=sc2api_pb2.ActionObserverCameraMove(
-                        world_pos=common_pb2.Point2D(x=center_x, y=center_y),
-                        distance=distance,
-                    )
+    center_x = float(by_tag[focus_tag].pos.x)
+    center_y = float(by_tag[focus_tag].pos.y)
+    client.act([
+        sc2api_pb2.Action(
+            action_raw=raw_pb2.ActionRaw(
+                camera_move=raw_pb2.ActionRawCameraMove(
+                    center_world_space=common_pb2.Point(x=center_x, y=center_y)
                 )
-            ]
+            )
         )
-    )
-    # SC2 only accepts observer camera actions from an observer connection.
-    client._send(request, "obs_action")
+    ])
     with TRACK_FILE.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps({
             "frame": _frame_count,
             "game_loop": int(observation.game_loop),
             "camera_x": center_x,
             "camera_y": center_y,
-            "camera_distance": distance,
+            "focus_tag": focus_tag,
             "units": [
                 {"tag": tag, "x": x, "y": y}
                 for tag, (x, y) in zip(
@@ -159,7 +139,7 @@ def install_capture() -> None:
         if _diagnostic_count == 0:
             print(f"SC2 observation hook called: game_loop={game_loop}", flush=True)
         response = original_observation(self, game_loop=game_loop)
-        if self is _render_client and response.HasField("observation"):
+        if response.HasField("observation"):
             observation = response.observation
             if _diagnostic_count < 3:
                 has_render = observation.HasField("render_data")
