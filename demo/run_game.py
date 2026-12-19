@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from demo.sc2_render_capture import install_capture, reset_capture
+from demo.sc2_render_capture import install_capture, reset_capture, set_camera_follow_tags
 
 from sc2nachos import AbilityId, Api, GameTime, Race, run_from_command_line
 from sc2nachos.events import GameStartEvent, TurnEvent
@@ -96,6 +96,7 @@ def _assign_and_issue() -> bool:
     zones = _zone_points()
     for spec in AGENTS:
         _agent_tags[spec.name] = int(workers[spec.index].tag)
+    set_camera_follow_tags(_agent_tags.values())
 
     _write_scene(zones)
     order_by_agent = {order.agent: order for order in ORDERS}
@@ -104,7 +105,7 @@ def _assign_and_issue() -> bool:
         order = order_by_agent[spec.name]
         ability = AbilityId.MOVE if order.action == "MOVE" else AbilityId.ATTACK
         # NachOS OwnUnit exposes issue(), not python-sc2's command().
-        unit.issue(ability, target=zones[order.zone])
+        unit.issue(ability, target=zones[order.zone], force=True)
         print(
             f"ORDER_EXECUTED agent={spec.name} unit_tag={unit.tag} "
             f"action={order.action} zone={order.zone} target={_xy(zones[order.zone])}",
