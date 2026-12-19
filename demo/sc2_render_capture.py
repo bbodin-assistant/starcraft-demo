@@ -40,6 +40,12 @@ def install_capture() -> None:
 
     original_raw_interface = sc2_client._raw_interface
     original_observation = sc2_client.Client.observation
+    print(
+        f"Installing SC2 render hooks: module={sc2_client.__name__}, "
+        f"client_module={sc2_client.Client.__module__}, "
+        f"method_globals_match={sc2_client.Client.join_game.__globals__ is sc2_client.__dict__}",
+        flush=True,
+    )
 
     def raw_interface_with_render(*, raw_affects_selection: bool):
         options = original_raw_interface(raw_affects_selection=raw_affects_selection)
@@ -56,6 +62,8 @@ def install_capture() -> None:
 
     def observation_with_render_capture(self, *, game_loop: int | None = None):
         global _frame_count, _last_render_loop, _diagnostic_count
+        if _diagnostic_count == 0:
+            print(f"SC2 observation hook called: game_loop={game_loop}", flush=True)
         response = original_observation(self, game_loop=game_loop)
         if response.HasField("observation"):
             observation = response.observation
@@ -99,5 +107,7 @@ def install_capture() -> None:
         return response
 
     sc2_client._raw_interface = raw_interface_with_render
+    sc2_client.Client.join_game.__globals__["_raw_interface"] = raw_interface_with_render
     sc2_client.Client.observation = observation_with_render_capture
     _installed = True
+    print("SC2 render hooks installed", flush=True)
