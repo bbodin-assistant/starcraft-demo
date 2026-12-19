@@ -8,8 +8,23 @@ from typing import Any
 
 from sc2nachos import AbilityId, Api, GameTime, Race, run_from_command_line
 from sc2nachos.events import GameStartEvent, TurnEvent
+from sc2nachos.run import GameProcess
 
 from demo.orders import parse_orders
+
+
+# Force the client to create a visible fullscreen window on the Xvfb display.
+# NachOS defaults to a windowed client; fullscreen avoids the invisible-window
+# behaviour observed on the headless GitHub runner.
+_original_launch = GameProcess.launch.__func__
+
+
+def _launch_visible_client(cls, installation=None, **kwargs):
+    kwargs["fullscreen"] = True
+    return _original_launch(cls, installation, **kwargs)
+
+
+GameProcess.launch = classmethod(_launch_visible_client)
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT / "artifacts"
