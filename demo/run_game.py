@@ -1,8 +1,4 @@
-"""Execute the text orders in a real StarCraft II match through NachOS.
-
-Run through the NachOS command-line runner:
-python -m demo.run_game --Map PylonAIE_v4 --ComputerRace ZERG --ComputerDifficulty VERY_EASY
-"""
+"""Execute the text orders in a real StarCraft II match through NachOS."""
 
 from __future__ import annotations
 
@@ -11,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from sc2nachos import AbilityId, Api, GameTime, Race, run_from_command_line
-from sc2nachos.events import TurnEvent
+from sc2nachos.events import GameStartEvent, TurnEvent
 
 from demo.orders import parse_orders
 
@@ -45,6 +41,17 @@ def _zone_points() -> dict[str, Any]:
     }
 
 
+@api.on(GameStartEvent)
+def initialize_artifacts(_: GameStartEvent) -> None:
+    """Start each match with clean output files, never mixing runs."""
+    global _tick
+    _tick = 0
+    _agent_tags.clear()
+    ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    (ARTIFACTS / "telemetry.jsonl").write_text("", encoding="utf-8")
+    (ARTIFACTS / "scene.json").unlink(missing_ok=True)
+
+
 def _write_scene(zones: dict[str, Any]) -> None:
     resolved_orders = [
         {
@@ -71,7 +78,6 @@ def _write_scene(zones: dict[str, Any]) -> None:
         "orders": resolved_orders,
         "zones": {name: _xy(point) for name, point in zones.items()},
     }
-    ARTIFACTS.mkdir(parents=True, exist_ok=True)
     (ARTIFACTS / "scene.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
 
@@ -131,7 +137,6 @@ def capture_scene(event: TurnEvent) -> None:
                 }
             )
 
-    ARTIFACTS.mkdir(parents=True, exist_ok=True)
     with (ARTIFACTS / "telemetry.jsonl").open("a", encoding="utf-8") as handle:
         handle.write(
             json.dumps({"tick": _tick, "game_time": event.time.to_string(), "agents": samples}) + "\n"
@@ -140,5 +145,4 @@ def capture_scene(event: TurnEvent) -> None:
 
 
 if __name__ == "__main__":
-    # The runner consumes its own command-line options (Map, ComputerRace, etc.).
     run_from_command_line(api, race=Race.TERRAN, name="Order-to-Multi-Agent Demo")
