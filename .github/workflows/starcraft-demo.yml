@@ -1,0 +1,87 @@
+name: StarCraft II order-to-agent demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      accept_blizzard_ai_ml_license:
+        description: "I have read and agree to Blizzard's AI and Machine Learning License; the setup action will accept it to download the client."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  demo:
+    name: Run real StarCraft II match and render recording
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Require explicit licence confirmation
+        if: ${{ inputs.accept_blizzard_ai_ml_license != true }}
+        run: |
+          echo "::error::Read Blizzard's AI and Machine Learning License. Re-run manually with accept_blizzard_ai_ml_license=true only if you agree."
+          exit 1
+
+      - name: Check out this demo
+        uses: actions/checkout@v6
+
+      - name: Check out pinned NachOS map pack
+        uses: actions/checkout@v6
+        with:
+          repository: maxnus/NachOS
+          ref: 0d10a82a6aec2b47dab8cbec52aabeebe3e9c074
+          path: .cache/NachOS
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install StarCraft II Linux client and maps
+        uses: maxnus/NachOS/.github/actions/setup-sc2@0d10a82a6aec2b47dab8cbec52aabeebe3e9c074
+        with:
+          maps: .cache/NachOS/sc2maps/AIE
+
+      - name: Install demo dependencies and FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Validate order syntax
+        run: python -m unittest discover -s tests -v
+
+      - name: Run StarCraft II match and save native replay
+        run: |
+          mkdir -p artifacts
+          python -m demo.run_game \
+            --Map PylonAIE_v4 \
+            --ComputerRace ZERG \
+            --ComputerDifficulty VERY_EASY \
+            --TimeLimit 90 \
+            --ResultFile artifacts/result.json \
+            --ReplayFile artifacts/demo.SC2Replay
+
+      - name: Render annotated MP4 from actual game telemetry
+        run: python -m demo.render_video
+
+      - name: Upload replay, MP4, telemetry and result
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: starcraft-order-demo
+          path: |
+            artifacts/order-demo.mp4
+            artifacts/demo.SC2Replay
+            artifacts/scene-final.png
+            artifacts/result.json
+            artifacts/scene.json
+            artifacts/telemetry.jsonl
+          if-no-files-found: warn
+          retention-days: 30
