@@ -20,6 +20,7 @@ WIDTH = 1280
 HEIGHT = 720
 _frame_count = 0
 _last_render_loop = -16
+_last_camera_loop = -16
 _diagnostic_count = 0
 _installed = False
 _follow_tags: tuple[int, ...] = ()
@@ -27,12 +28,13 @@ _follow_tags: tuple[int, ...] = ()
 
 def reset_capture() -> None:
     """Clear frames and camera diagnostics from any previous run."""
-    global _frame_count, _last_render_loop, _diagnostic_count, _follow_tags
+    global _frame_count, _last_render_loop, _last_camera_loop, _diagnostic_count, _follow_tags
     shutil.rmtree(RENDER_DIR, ignore_errors=True)
     RENDER_DIR.mkdir(parents=True, exist_ok=True)
     TRACK_FILE.write_text("", encoding="utf-8")
     _frame_count = 0
     _last_render_loop = -16
+    _last_camera_loop = -16
     _diagnostic_count = 0
     _follow_tags = ()
 
@@ -53,6 +55,9 @@ def osmesa_library() -> str | None:
 
 def _follow_camera(client, observation) -> None:
     """Move the in-game render camera to frame the ordered units, not the unattended home base."""
+    global _last_camera_loop
+    if int(observation.game_loop) - _last_camera_loop < 16:
+        return
     if not _follow_tags or not observation.HasField("raw_data"):
         return
     by_tag = {
@@ -88,6 +93,7 @@ def _follow_camera(client, observation) -> None:
             f"StarCraft rejected the live camera move for SCV {focus_tag}: "
             f"{list(camera_response.result)}"
         )
+    _last_camera_loop = int(observation.game_loop)
     with TRACK_FILE.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps({
             "frame": _frame_count,
