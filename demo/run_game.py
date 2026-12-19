@@ -39,10 +39,11 @@ def _zone_points() -> dict[str, Any]:
     start = api.map.start_location
     opponents = list(api.map.opponent_start_locations)
     enemy = opponents[0] if opponents else start.towards(api.map.playable_area.center, 30)
+    distance = ((enemy.x - start.x) ** 2 + (enemy.y - start.y) ** 2) ** 0.5
     return {
         "HOME": start,
-        "MIDFIELD": start.towards(enemy, 15),
-        "ENEMY_APPROACH": start.towards(enemy, 28),
+        "MIDFIELD": start.towards(enemy, distance * 0.5),
+        "ENEMY_APPROACH": start.towards(enemy, distance * 0.8),
         "ENEMY_BASE": enemy,
     }
 
