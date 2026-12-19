@@ -1,0 +1,10 @@
+# One stable agent name maps to one unit of the declared type.
+# The index is zero-based after sorting available units by their StarCraft tag.
+AGENT alpha SCV 0
+AGENT bravo SCV 1
+AGENT charlie SCV 2
+
+# ORDER <agent> <MOVE|ATTACK> <zone>
+ORDER alpha MOVE MIDFIELD
+ORDER bravo MOVE ENEMY_APPROACH
+ORDER charlie ATTACK ENEMY_APPROACH
