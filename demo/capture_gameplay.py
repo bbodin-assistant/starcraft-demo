@@ -101,7 +101,7 @@ def capture() -> None:
     import re
     luminance = [
         float(value)
-        for value in re.findall(r"lavfi\\.signalstats\\.YAVG=([0-9.]+)", analysis.stdout)
+        for value in re.findall(r"lavfi\.signalstats\.YAVG=([0-9.]+)", analysis.stdout)
     ]
     if not luminance or max(luminance) <= 20:
         raise RuntimeError(
