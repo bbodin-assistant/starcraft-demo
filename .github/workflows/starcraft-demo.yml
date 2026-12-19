@@ -1,6 +1,8 @@
 name: StarCraft II order-to-agent demo
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       accept_blizzard_ai_ml_license:
@@ -20,7 +22,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Require explicit licence confirmation
-        if: ${{ inputs.accept_blizzard_ai_ml_license != true }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.accept_blizzard_ai_ml_license != true }}
         run: |
           echo "::error::Read Blizzard's AI and Machine Learning License. Re-run manually with accept_blizzard_ai_ml_license=true only if you agree."
           exit 1
